@@ -35,6 +35,8 @@ service cloud.firestore {
           'itemName',
           'category',
           'foundLocation',
+          'characteristic',
+          'storageLocation',
           'status',
           'ownerId',
           'createdAt',
@@ -44,6 +46,8 @@ service cloud.firestore {
         && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && data.foundLocation is string && data.foundLocation.size() >= 1 && data.foundLocation.size() <= 150
+        && (!('characteristic' in data) || (data.characteristic is string && data.characteristic.size() >= 1 && data.characteristic.size() <= 200))
+        && (!('storageLocation' in data) || (data.storageLocation is string && data.storageLocation.size() >= 1 && data.storageLocation.size() <= 150))
         && data.status is string && data.status in ['보관중', '반환 완료']
         && data.ownerId is string && isValidId(data.ownerId)
         && data.createdAt is timestamp

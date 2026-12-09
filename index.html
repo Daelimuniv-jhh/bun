@@ -68,7 +68,8 @@
       }
 
       button,
-      input {
+      input,
+      select {
         font-family: inherit;
       }
 
@@ -630,6 +631,37 @@
         white-space: nowrap;
       }
 
+      .td-actions-group {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+
+      .verify-location-box {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        background-color: var(--status-active-bg);
+        border: 1px solid #bbf7d0;
+        border-radius: var(--radius-sm);
+      }
+
+      .verify-location-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--status-active);
+      }
+
+      .verify-location-value {
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
       .empty-state {
         padding: 40px 20px;
         text-align: center;
@@ -720,6 +752,7 @@
           <a href="#register-section">분실물 등록</a>
           <a href="#calculator-section">보관 기한 계산</a>
           <a href="#registry-section">등록 목록</a>
+          <a href="#verify-section">보관 장소 조회</a>
         </nav>
 
         <div class="auth-zone">
@@ -821,6 +854,32 @@
                   placeholder="예: 2층 열람실 창가 좌석"
                   maxlength="150"
                   required
+                />
+              </div>
+            </div>
+
+            <div class="field-row-2">
+              <div class="field-group">
+                <label for="item-characteristic" class="field-label">물품 특징 (선택)</label>
+                <input
+                  id="item-characteristic"
+                  name="characteristic"
+                  type="text"
+                  class="field-input"
+                  placeholder="예: 빨간색 별 키링 부착"
+                  maxlength="200"
+                />
+              </div>
+
+              <div class="field-group">
+                <label for="storage-location" class="field-label">보관중인 장소 (선택)</label>
+                <input
+                  id="storage-location"
+                  name="storageLocation"
+                  type="text"
+                  class="field-input"
+                  placeholder="예: 1층 안내데스크 보관함 A-3"
+                  maxlength="150"
                 />
               </div>
             </div>
@@ -934,6 +993,52 @@
           </div>
         </div>
       </section>
+
+      <!-- Characteristic Verification -> Reveal Storage Location -->
+      <section id="verify-section" class="panel" aria-labelledby="verify-heading">
+        <div class="panel-header">
+          <h2 id="verify-heading" class="panel-title">특징 확인 · 보관 장소 조회</h2>
+          <span class="panel-meta">물품 특징 일치 시 보관중인 장소 공개</span>
+        </div>
+
+        <form id="verify-form" class="form-stack" novalidate>
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="verify-item-select" class="field-label">확인할 분실물</label>
+              <select id="verify-item-select" name="verifyItemId" class="field-input">
+                <option value="">조회 가능한 보관중 분실물이 없습니다</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="verify-characteristic-input" class="field-label">물품 특징 입력</label>
+              <input
+                id="verify-characteristic-input"
+                name="verifyCharacteristic"
+                type="text"
+                class="field-input"
+                placeholder="등록된 물품의 특징을 입력하세요"
+                maxlength="200"
+              />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <span class="form-hint">
+              보관중 상태이며 특징·보관 장소가 등록된 물품만 조회됩니다.
+            </span>
+            <button id="verify-submit-btn" type="submit" class="btn btn-primary">
+              특징 확인하기
+            </button>
+          </div>
+        </form>
+
+        <div id="verify-result" class="calc-result" aria-live="polite">
+          <p class="calc-result-empty">
+            분실물을 선택하고 물품의 특징을 맞추면 현재 보관중인 장소를 확인할 수 있습니다.
+          </p>
+        </div>
+      </section>
     </main>
 
     <footer class="site-footer">
@@ -1004,6 +1109,8 @@
       const itemNameInput = document.getElementById('item-name');
       const itemCategoryInput = document.getElementById('item-category');
       const foundLocationInput = document.getElementById('found-location');
+      const itemCharacteristicInput = document.getElementById('item-characteristic');
+      const storageLocationInput = document.getElementById('storage-location');
       const registerHint = document.getElementById('register-hint');
       const registerSubmitBtn = document.getElementById('register-submit-btn');
 
@@ -1017,6 +1124,11 @@
       const registryCountLabel = document.getElementById('registry-count-label');
       const registrySearch = document.getElementById('registry-search');
       const filterButtons = Array.from(document.querySelectorAll('.seg-btn'));
+
+      const verifyForm = document.getElementById('verify-form');
+      const verifyItemSelect = document.getElementById('verify-item-select');
+      const verifyCharacteristicInput = document.getElementById('verify-characteristic-input');
+      const verifyResultEl = document.getElementById('verify-result');
 
       // Application State
       let currentUser = null;
@@ -1229,8 +1341,48 @@
         statReturned.textContent = String(returned);
       }
 
+      function renderVerifyOptions() {
+        const previousSelection = verifyItemSelect.value;
+        const verifiableItems = lostItems.filter(
+          (item) =>
+            item.status === '보관중' &&
+            typeof item.characteristic === 'string' &&
+            item.characteristic.trim().length > 0 &&
+            typeof item.storageLocation === 'string' &&
+            item.storageLocation.trim().length > 0,
+        );
+
+        if (!currentUser) {
+          verifyItemSelect.innerHTML = '<option value="">로그인 후 분실물을 선택할 수 있습니다</option>';
+          verifyItemSelect.disabled = true;
+          return;
+        }
+
+        if (verifiableItems.length === 0) {
+          verifyItemSelect.innerHTML =
+            '<option value="">특징·보관 장소가 등록된 보관중 물품이 없습니다</option>';
+          verifyItemSelect.disabled = true;
+          return;
+        }
+
+        verifyItemSelect.disabled = false;
+        verifyItemSelect.innerHTML =
+          '<option value="">확인할 분실물을 선택하세요</option>' +
+          verifiableItems
+            .map(
+              (item) =>
+                `<option value="${escapeHtml(item.id)}">${escapeHtml(item.itemName)} (${escapeHtml(item.category)} · ${escapeHtml(item.foundLocation)})</option>`,
+            )
+            .join('');
+
+        if (verifiableItems.some((item) => item.id === previousSelection)) {
+          verifyItemSelect.value = previousSelection;
+        }
+      }
+
       function renderRegistry() {
         renderSummary();
+        renderVerifyOptions();
 
         if (!authReady) {
           registryCountLabel.textContent = '확인 중';
@@ -1297,8 +1449,17 @@
           .map((item) => {
             const isHolding = item.status === '보관중';
             const statusClass = isHolding ? 'status-holding' : 'status-returned';
+            const hasLookup =
+              isHolding &&
+              typeof item.characteristic === 'string' &&
+              item.characteristic.trim().length > 0 &&
+              typeof item.storageLocation === 'string' &&
+              item.storageLocation.trim().length > 0;
+            const lookupBtnHtml = hasLookup
+              ? `<button type="button" class="btn btn-secondary btn-sm lookup-btn" data-id="${escapeHtml(item.id)}">장소 확인</button>`
+              : '';
             const actionHtml = isHolding
-              ? `<button type="button" class="btn btn-secondary btn-sm return-btn" data-id="${escapeHtml(item.id)}">반환 완료</button>`
+              ? `<div class="td-actions-group">${lookupBtnHtml}<button type="button" class="btn btn-secondary btn-sm return-btn" data-id="${escapeHtml(item.id)}">반환 완료</button></div>`
               : `<span class="td-meta" style="font-size: 12px;">처리 완료</span>`;
 
             return `
@@ -1333,6 +1494,20 @@
             </table>
           </div>
         `;
+
+        registryBody.querySelectorAll('.lookup-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const itemId = btn.getAttribute('data-id');
+            if (itemId) {
+              verifyItemSelect.value = itemId;
+              verifyCharacteristicInput.value = '';
+              verifyResultEl.innerHTML =
+                '<p class="calc-result-empty">선택한 분실물의 특징을 입력한 뒤 [특징 확인하기]를 누르세요.</p>';
+              document.getElementById('verify-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
+              verifyCharacteristicInput.focus();
+            }
+          });
+        });
 
         registryBody.querySelectorAll('.return-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -1413,9 +1588,19 @@
         const itemName = itemNameInput.value.trim().slice(0, 120);
         const category = itemCategoryInput.value.trim().slice(0, 60);
         const foundLocation = foundLocationInput.value.trim().slice(0, 150);
+        const characteristic = itemCharacteristicInput.value.trim().slice(0, 200);
+        const storageLocation = storageLocationInput.value.trim().slice(0, 150);
 
         if (!itemName || !category || !foundLocation) {
           showBanner('물품명, 분류, 발견 장소를 모두 입력해 주세요.', 'error');
+          return;
+        }
+
+        if ((characteristic && !storageLocation) || (!characteristic && storageLocation)) {
+          showBanner(
+            '보관 장소 조회 기능을 사용하려면 물품 특징과 보관중인 장소를 모두 입력해 주세요.',
+            'error',
+          );
           return;
         }
 
@@ -1423,16 +1608,22 @@
         registerSubmitBtn.textContent = '저장 중...';
 
         const pathForCreate = 'lostItems';
+        const payload = {
+          itemName,
+          category,
+          foundLocation,
+          status: '보관중',
+          ownerId: currentUser.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (characteristic && storageLocation) {
+          payload.characteristic = characteristic;
+          payload.storageLocation = storageLocation;
+        }
+
         try {
-          await addDoc(collection(db, pathForCreate), {
-            itemName,
-            category,
-            foundLocation,
-            status: '보관중',
-            ownerId: currentUser.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          await addDoc(collection(db, pathForCreate), payload);
           registerForm.reset();
           itemNameInput.focus();
           showBanner(`'${itemName}'이(가) 보관중 상태로 등록되었습니다.`, 'success');
@@ -1441,6 +1632,79 @@
         } finally {
           registerSubmitBtn.disabled = false;
           registerSubmitBtn.textContent = '등록하기';
+        }
+      });
+
+      // Characteristic Matching -> Reveal Storage Location
+      function isCharacteristicMatched(guess, actual) {
+        const normGuess = guess.trim().toLowerCase().replace(/\s+/g, ' ');
+        const normActual = actual.trim().toLowerCase().replace(/\s+/g, ' ');
+        if (!normGuess || !normActual) return false;
+
+        const compactGuess = normGuess.replace(/\s+/g, '');
+        const compactActual = normActual.replace(/\s+/g, '');
+
+        if (normGuess === normActual || compactGuess === compactActual) {
+          return true;
+        }
+
+        if (compactGuess.length >= 2) {
+          return normActual.includes(normGuess) || compactActual.includes(compactGuess);
+        }
+
+        return false;
+      }
+
+      verifyForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!currentUser) {
+          verifyResultEl.innerHTML =
+            '<p class="calc-verdict is-invalid">Google 로그인 후 이용할 수 있습니다.</p>';
+          return;
+        }
+
+        const selectedId = verifyItemSelect.value;
+        const guess = verifyCharacteristicInput.value.trim();
+
+        if (!selectedId) {
+          verifyResultEl.innerHTML =
+            '<p class="calc-verdict is-invalid">확인할 분실물을 선택해 주세요.</p>';
+          return;
+        }
+
+        if (!guess) {
+          verifyResultEl.innerHTML =
+            '<p class="calc-verdict is-invalid">물품 특징을 입력해 주세요.</p>';
+          return;
+        }
+
+        const targetItem = lostItems.find((item) => item.id === selectedId);
+        if (!targetItem || !targetItem.characteristic || !targetItem.storageLocation) {
+          verifyResultEl.innerHTML =
+            '<p class="calc-verdict is-invalid">선택한 분실물의 특징 또는 보관 장소 정보를 찾을 수 없습니다.</p>';
+          return;
+        }
+
+        if (targetItem.status !== '보관중') {
+          verifyResultEl.innerHTML =
+            '<p class="calc-verdict is-invalid">이미 반환 완료된 물품입니다.</p>';
+          return;
+        }
+
+        if (isCharacteristicMatched(guess, targetItem.characteristic)) {
+          verifyResultEl.innerHTML = `
+            <div class="calc-summary-row">
+              <span class="calc-verdict is-holding">특징 일치 확인</span>
+              <span class="panel-meta">${escapeHtml(targetItem.itemName)}</span>
+            </div>
+            <div class="verify-location-box">
+              <span class="verify-location-label">현재 보관중인 장소</span>
+              <span class="verify-location-value">${escapeHtml(targetItem.storageLocation)}</span>
+            </div>
+          `;
+        } else {
+          verifyResultEl.innerHTML =
+            '<p class="calc-verdict is-invalid">입력한 특징이 일치하지 않습니다. 보관중인 장소를 확인할 수 없습니다.</p>';
         }
       });
 

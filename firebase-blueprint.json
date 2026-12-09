@@ -23,6 +23,18 @@
           "minLength": 1,
           "maxLength": 150
         },
+        "characteristic": {
+          "type": "string",
+          "description": "분실물 특징(보관 장소 확인용)",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "storageLocation": {
+          "type": "string",
+          "description": "보관중인 장소",
+          "minLength": 1,
+          "maxLength": 150
+        },
         "status": {
           "type": "string",
           "description": "분실물 보관 상태",
