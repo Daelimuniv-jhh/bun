@@ -1648,11 +1648,28 @@
           return true;
         }
 
-        if (compactGuess.length >= 2) {
-          return normActual.includes(normGuess) || compactActual.includes(compactGuess);
+        if (compactGuess.length >= 2 && (normActual.includes(normGuess) || compactActual.includes(compactGuess))) {
+          return true;
         }
 
-        return false;
+        const splitWords = (text) =>
+          text
+            .trim()
+            .toLowerCase()
+            .split(/[\s,./·\-()]+/)
+            .filter(Boolean);
+
+        const guessWords = splitWords(guess);
+        const actualWords = splitWords(actual);
+
+        return guessWords.some((gWord) =>
+          actualWords.some(
+            (aWord) =>
+              gWord === aWord ||
+              (gWord.length >= 2 && aWord.includes(gWord)) ||
+              (aWord.length >= 2 && gWord.includes(aWord)),
+          ),
+        );
       }
 
       verifyForm.addEventListener('submit', (event) => {
